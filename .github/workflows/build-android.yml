@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: Sign the build and upload it as an artifact. Off, the job only checks that it builds.
+        description: Sign the build and publish it to Releases. Off, the job only checks that it builds.
         type: boolean
         required: false
         default: true
@@ -86,7 +86,7 @@ jobs:
     # A failed build does not stop the release of the other platforms.
     continue-on-error: true
     permissions:
-      contents: read
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -192,8 +192,24 @@ jobs:
           ls -R build/app/outputs
           cp build/app/outputs/bundle/release/app-release.aab out/hiddify-android-market.aab
 
+      - name: Publish APKs directly to GitHub Releases
+        if: inputs.release && github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="android-build-${{ github.run_number }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/* --clobber
+          else
+            gh release create "$TAG" out/* \
+              --title "Android Build #${{ github.run_number }}" \
+              --notes "Custom Android build (${{ inputs.channel }}) from commit ${{ github.sha }}" \
+              --target "${{ github.sha }}" \
+              --prerelease
+          fi
+
       - name: Upload the artifact
-        if: inputs.release
+        if: inputs.release && github.event_name != 'workflow_dispatch'
         uses: actions/upload-artifact@v6
         with:
           name: android-${{ matrix.target }}
