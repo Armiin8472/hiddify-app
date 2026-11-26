@@ -39,6 +39,30 @@ import 'package:upgrader/upgrader.dart';
 bool _debugAccessibility = false;
 bool isOnPauseCalled = false;
 
+class _NoTransitionsBuilder extends PageTransitionsBuilder {
+  const _NoTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => child;
+}
+
+const _noPageTransitions = PageTransitionsTheme(
+  builders: {
+    TargetPlatform.android: _NoTransitionsBuilder(),
+    TargetPlatform.iOS: _NoTransitionsBuilder(),
+    TargetPlatform.linux: _NoTransitionsBuilder(),
+    TargetPlatform.macOS: _NoTransitionsBuilder(),
+    TargetPlatform.windows: _NoTransitionsBuilder(),
+    TargetPlatform.fuchsia: _NoTransitionsBuilder(),
+  },
+);
+
 const _telegramOfferDelay = Duration(minutes: 2);
 const _telegramFirstOfferAfter = Duration(days: 3);
 const _telegramOfferEvery = Duration(days: 30);
@@ -172,11 +196,17 @@ class App extends HookConsumerWidget with WidgetsBindingObserver, PresLogger {
                   localizationsDelegates: appLocalizationsDelegates,
                   debugShowCheckedModeBanner: false,
                   themeMode: themeMode.flutterThemeMode,
-                  theme: theme.lightTheme(lightColorScheme),
-                  darkTheme: theme.darkTheme(darkColorScheme),
+                  theme: theme.lightTheme(lightColorScheme).copyWith(pageTransitionsTheme: _noPageTransitions),
+                  darkTheme: theme.darkTheme(darkColorScheme).copyWith(pageTransitionsTheme: _noPageTransitions),
+                  themeAnimationDuration: Duration.zero,
                   title: Constants.appName,
                   builder: (context, child) {
                     final theme = Theme.of(context);
+                    // every animation in the app is switched off, as with the system's remove-animations
+                    child = MediaQuery(
+                      data: MediaQuery.of(context).copyWith(disableAnimations: true),
+                      child: child ?? const SizedBox(),
+                    );
                     child = SnackBarHost(
                       child: upgrader == null
                           ? child ?? const SizedBox()
