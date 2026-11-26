@@ -3,6 +3,46 @@ name: Build Android
 
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Sign the build and upload it as an artifact. Off, the job only checks that it builds.
+        type: boolean
+        required: false
+        default: true
+      channel:
+        description: dev or prod (the Makefile's CHANNEL).
+        type: choice
+        options:
+          - prod
+          - dev
+        required: false
+        default: prod
+      upload-symbols:
+        description: Upload the debug symbols to Sentry.
+        type: boolean
+        required: false
+        default: false
+      build-number:
+        description: The store build number (build.yml's codegen).
+        type: string
+        required: false
+        default: '1'
+      targets:
+        description: What to build, a JSON list of apk and aab.
+        type: string
+        required: false
+        default: '["apk"]'
+      ref:
+        description: The commit to build. Empty - the one of this run.
+        type: string
+        required: false
+        default: ''
+      generated-code:
+        description: Take the generated code from this run's `generated-code` artifact (build.yml's codegen). Off, it is generated here.
+        type: boolean
+        required: false
+        default: false
+
   workflow_call:
     inputs:
       release:
@@ -88,12 +128,16 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
         run: |
-          echo "$SIGNING_KEY" | base64 --decode > android/key.jks
-          printf '%s=%s\n' \
-            storeFile "$PWD/android/key.jks" \
-            storePassword "$STORE_PASSWORD" \
-            keyPassword "$KEY_PASSWORD" \
-            keyAlias "$KEY_ALIAS" > android/key.properties
+          if [ -n "$SIGNING_KEY" ]; then
+            echo "$SIGNING_KEY" | base64 --decode > android/key.jks
+            printf '%s=%s
+'               storeFile "$PWD/android/key.jks"               storePassword "$STORE_PASSWORD"               keyPassword "$KEY_PASSWORD"               keyAlias "$KEY_ALIAS" > android/key.properties
+          else
+            echo "No ANDROID_SIGNING_KEY secret found; generating a temporary signing key..."
+            keytool -genkeypair -v               -keystore android/key.jks               -keyalg RSA -keysize 2048 -validity 10000               -alias hiddify               -storepass hiddify123 -keypass hiddify123               -dname "CN=Hiddify, OU=Fork, O=Hiddify, L=City, S=State, C=US"
+            printf '%s=%s
+'               storeFile "$PWD/android/key.jks"               storePassword "hiddify123"               keyPassword "hiddify123"               keyAlias "hiddify" > android/key.properties
+          fi
 
       # Google Play takes each version code once, and every build of a version (each draft, the .dev
       # tag, the release) has pubspec's. The APKs and the bundle get the run's store build number
